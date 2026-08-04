@@ -243,7 +243,7 @@ const onWishSuccess = () => {
 .app-container {
 	min-height: 100vh;
 	background-color: var(--bg-color);
-	padding-bottom: 180rpx;
+	padding-bottom: 220rpx;
 }
 
 .tab-content {

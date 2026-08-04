@@ -49,18 +49,17 @@ const switchTab = (tab) => {
 <style scoped>
 .custom-tabbar {
 	position: fixed;
-	bottom: 0;
-	left: 0;
-	width: 100%;
+	bottom: calc(30rpx + env(safe-area-inset-bottom));
+	left: 40rpx;
+	right: 40rpx;
 	height: 130rpx;
-	padding-bottom: constant(safe-area-inset-bottom);
-	padding-bottom: env(safe-area-inset-bottom);
 	display: flex;
 	justify-content: space-around;
 	align-items: center;
 	z-index: 999;
-	border-radius: 40rpx 40rpx 0 0;
-	border-top: 1px solid rgba(139, 126, 116, 0.08);
+	border-radius: 65rpx;
+	border: 1px solid rgba(255, 255, 255, 0.6);
+	box-shadow: 0 16rpx 48rpx rgba(139, 126, 116, 0.15);
 }
 
 .tabbar-item {
@@ -69,7 +68,7 @@ const switchTab = (tab) => {
 	align-items: center;
 	justify-content: center;
 	flex: 1;
-	height: 100%;
+	height: 130rpx;
 	position: relative;
 	transition: all 0.2s;
 }

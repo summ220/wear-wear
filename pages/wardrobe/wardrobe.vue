@@ -169,7 +169,7 @@ const onAddSuccess = () => {
 .app-container {
 	min-height: 100vh;
 	background-color: var(--bg-color);
-	padding-bottom: 180rpx;
+	padding-bottom: 220rpx;
 }
 
 .tab-content {
@@ -356,7 +356,7 @@ const onAddSuccess = () => {
 .float-add-btn {
 	position: fixed;
 	right: 40rpx;
-	bottom: 180rpx;
+	bottom: calc(180rpx + env(safe-area-inset-bottom));
 	width: 100rpx;
 	height: 100rpx;
 	border-radius: 50%;
