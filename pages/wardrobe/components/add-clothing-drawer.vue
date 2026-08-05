@@ -2,7 +2,7 @@
 	<view v-if="show" class="drawer-overlay" @tap="close">
 		<view class="drawer-card animate-fade" @tap.stop>
 			<view class="drawer-header">
-				<text class="drawer-title">添置新衣物</text>
+				<text class="drawer-title">{{ editId ? '编辑衣物信息' : '添置新衣物' }}</text>
 				<text class="drawer-close" @tap="close">×</text>
 			</view>
 			
@@ -75,6 +75,15 @@
 						</view>
 					</view>
 				</view>
+
+				<!-- 5. 购买价格 -->
+				<view class="drawer-section">
+					<text class="drawer-sec-title">购买价格 (选填，用于性价比分析)</text>
+					<view class="price-input-row">
+						<text class="price-symbol">￥</text>
+						<input class="drawer-input-price" type="number" v-model.number="form.price" placeholder="如 299 (留空或 0 为未记录)" />
+					</view>
+				</view>
 			</scroll-view>
 
 			<view class="drawer-footer">
@@ -89,7 +98,7 @@
 import { ref, watch, defineProps, defineEmits } from 'vue';
 import store from '@/store/index.js';
 
-const { actions } = store;
+const { state, actions } = store;
 
 const props = defineProps({
 	show: {
@@ -103,12 +112,16 @@ const props = defineProps({
 	defaultSeason: {
 		type: String,
 		default: '四季'
+	},
+	editId: {
+		type: String,
+		default: ''
 	}
 });
 
 const emit = defineEmits(['close', 'success']);
 
-const categories = ['外套', '上装', '下装', '鞋履', '配饰'];
+const categories = ['外套', '上装', '下装', '裙装', '鞋履', '包袋', '配饰', '帽子', '内衣/家居'];
 const seasons = ['春', '夏', '秋', '冬', '四季'];
 
 const presetClothImages = [
@@ -125,19 +138,34 @@ const form = ref({
 	name: '',
 	imageUrl: '',
 	category: '上装',
-	season: '四季'
+	season: '四季',
+	price: ''
 });
 
-watch(() => props.show, (newVal) => {
-	if (newVal) {
+watch(() => [props.show, props.editId], ([showVal, editIdVal]) => {
+	if (showVal) {
+		if (editIdVal) {
+			const item = state.clothings.find(c => c.id === editIdVal);
+			if (item) {
+				form.value = {
+					name: item.name,
+					imageUrl: item.imageUrl,
+					category: item.category,
+					season: item.season,
+					price: item.price ? String(item.price) : ''
+				};
+				return;
+			}
+		}
 		form.value = {
 			name: '',
 			imageUrl: presetClothImages[0],
 			category: props.defaultCategory !== '全部' ? props.defaultCategory : '上装',
-			season: props.defaultSeason !== '全部' ? props.defaultSeason : '四季'
+			season: props.defaultSeason !== '全部' ? props.defaultSeason : '四季',
+			price: ''
 		};
 	}
-});
+}, { immediate: true });
 
 const close = () => {
 	emit('close');
@@ -164,12 +192,19 @@ const submit = () => {
 		return;
 	}
 	
-	actions.addClothing({
+	const payload = {
 		name: form.value.name.trim(),
 		imageUrl: form.value.imageUrl,
 		category: form.value.category,
-		season: form.value.season
-	});
+		season: form.value.season,
+		price: Number(form.value.price) || 0
+	};
+	
+	if (props.editId) {
+		actions.updateClothingDetail(props.editId, payload);
+	} else {
+		actions.addClothing(payload);
+	}
 	
 	emit('success');
 	close();
@@ -387,5 +422,28 @@ const submit = () => {
 	background-color: var(--primary-color);
 	color: #FFFFFF;
 	box-shadow: 0 10rpx 24rpx rgba(139, 126, 116, 0.2);
+}
+
+.price-input-row {
+	display: flex;
+	align-items: center;
+	background-color: var(--card-bg);
+	border: 1px solid rgba(139, 126, 116, 0.08);
+	border-radius: 20rpx;
+	padding: 0 24rpx;
+}
+
+.price-symbol {
+	font-size: 28rpx;
+	font-weight: bold;
+	color: var(--text-muted);
+	margin-right: 12rpx;
+}
+
+.drawer-input-price {
+	flex: 1;
+	height: 88rpx;
+	font-size: 26rpx;
+	color: var(--text-dark);
 }
 </style>

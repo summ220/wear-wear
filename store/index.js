@@ -17,6 +17,7 @@ const DEFAULT_CLOTHINGS = [
     season: '秋',
     status: '在库',
     dirtyTime: null,
+    price: 699,
     createTime: Date.now() - 10 * 24 * 3600 * 1000
   },
   {
@@ -28,6 +29,7 @@ const DEFAULT_CLOTHINGS = [
     season: '春',
     status: '在库',
     dirtyTime: null,
+    price: 99,
     createTime: Date.now() - 9 * 24 * 3600 * 1000
   },
   {
@@ -39,6 +41,7 @@ const DEFAULT_CLOTHINGS = [
     season: '四季',
     status: '脏衣篓',
     dirtyTime: Date.now() - 4 * 24 * 3600 * 1000, // 4天前扔进脏衣篓的，触发超时提醒
+    price: 299,
     createTime: Date.now() - 8 * 24 * 3600 * 1000
   },
   {
@@ -50,6 +53,7 @@ const DEFAULT_CLOTHINGS = [
     season: '春',
     status: '在库',
     dirtyTime: null,
+    price: 199,
     createTime: Date.now() - 7 * 24 * 3600 * 1000
   },
   {
@@ -165,6 +169,18 @@ const DEFAULT_LAUNDRY_CONFIG = {
   dirtyDaysThreshold: 3      // 脏衣服超过3天未洗提醒
 };
 
+const DEFAULT_WEEKLY_PLANS = [
+  {
+    id: 'plan_default_1',
+    characterId: 'char_1',
+    dayOfWeek: 1, // 周一
+    outfitId: 'outfit_1',
+    clothingIds: ['cloth_2', 'cloth_4'],
+    plannerId: 'char_2', // 伴侣帮忙规划的
+    note: '周一上班，记得穿暖和点哦 🧣'
+  }
+];
+
 // 工具函数：获取相对当前日期偏移的日期字符串 YYYY-MM-DD
 function getOffsetDateString(offsetDays) {
   const d = new Date();
@@ -185,8 +201,23 @@ const state = reactive(localData || {
   outfits: DEFAULT_OUTFITS,
   records: DEFAULT_RECORDS,
   wishlist: DEFAULT_WISHLIST,
+  weeklyPlans: DEFAULT_WEEKLY_PLANS,
+  dashboardCategories: ['外套', '上装', '下装', '裙装', '鞋履', '包袋', '配饰', '帽子', '内衣/家居'],
   laundryConfig: DEFAULT_LAUNDRY_CONFIG,
   shareCode: 'W8A3R9' // 模拟云端共享码
+});
+
+// 兼容老数据结构
+if (!state.weeklyPlans) {
+  state.weeklyPlans = DEFAULT_WEEKLY_PLANS;
+}
+if (!state.dashboardCategories) {
+  state.dashboardCategories = ['外套', '上装', '下装', '裙装', '鞋履', '包袋', '配饰', '帽子', '内衣/家居'];
+}
+state.clothings.forEach(c => {
+  if (c.price === undefined) {
+    c.price = 0;
+  }
 });
 
 // 监听 state 自动保存到 Storage
@@ -223,6 +254,75 @@ const getters = {
   // 当前角色的穿搭历史
   get currentRecords() {
     return state.records.filter(r => r.characterId === state.currentCharacterId);
+  },
+  // 获取所有单品的穿搭次数映射表
+  get clothingWearCounts() {
+    const counts = {};
+    state.clothings.forEach(c => {
+      counts[c.id] = 0;
+    });
+    state.records.forEach(r => {
+      if (r.clothingIds) {
+        r.clothingIds.forEach(id => {
+          counts[id] = (counts[id] || 0) + 1;
+        });
+      }
+    });
+    return counts;
+  },
+  // 当前角色的周穿搭计划
+  get currentWeeklyPlans() {
+    return state.weeklyPlans.filter(p => p.characterId === state.currentCharacterId);
+  },
+  // 衣服性价比与断舍离分析看板数据
+  get cpwAnalysis() {
+    const currentClothings = getters.currentClothings || [];
+    const counts = getters.clothingWearCounts;
+    
+    let totalSpend = 0;
+    const valuableList = [];
+    const coldClothings = [];
+    const now = Date.now();
+    const thirtyDays = 30 * 24 * 3600 * 1000;
+    
+    currentClothings.forEach(c => {
+      const price = Number(c.price) || 0;
+      totalSpend += price;
+      
+      const wearCount = counts[c.id] || 0;
+      
+      if (price > 0 && wearCount > 0) {
+        valuableList.push({
+          id: c.id,
+          name: c.name,
+          imageUrl: c.imageUrl,
+          price,
+          wearCount,
+          cpw: Number((price / wearCount).toFixed(1))
+        });
+      }
+      
+      if (c.status === '在库' && wearCount === 0 && (now - c.createTime) > thirtyDays) {
+        const daysInWardrobe = Math.floor((now - c.createTime) / (24 * 3600 * 1000));
+        coldClothings.push({
+          id: c.id,
+          name: c.name,
+          imageUrl: c.imageUrl,
+          price,
+          days: daysInWardrobe
+        });
+      }
+    });
+    
+    const topValuable = valuableList
+      .sort((a, b) => a.cpw - b.cpw)
+      .slice(0, 3);
+      
+    return {
+      totalSpend,
+      topValuable,
+      coldClothings
+    };
   }
 };
 
@@ -273,7 +373,7 @@ const actions = {
   },
 
   // 添加衣服
-  addClothing({ name, imageUrl, category, season }) {
+  addClothing({ name, imageUrl, category, season, price }) {
     const newClothing = {
       id: 'cloth_' + Date.now(),
       characterId: state.currentCharacterId,
@@ -283,10 +383,31 @@ const actions = {
       season: season || '四季',
       status: '在库',
       dirtyTime: null,
+      price: Number(price) || 0,
       createTime: Date.now()
     };
     state.clothings.push(newClothing);
     return newClothing;
+  },
+
+  // 补录或修改衣服价格
+  updateClothingPrice(id, price) {
+    const item = state.clothings.find(c => c.id === id);
+    if (item) {
+      item.price = Number(price) || 0;
+    }
+  },
+
+  // 编辑更新衣服基础信息
+  updateClothingDetail(id, updates) {
+    const item = state.clothings.find(c => c.id === id);
+    if (item) {
+      if (updates.name !== undefined) item.name = updates.name;
+      if (updates.imageUrl !== undefined) item.imageUrl = updates.imageUrl;
+      if (updates.category !== undefined) item.category = updates.category;
+      if (updates.season !== undefined) item.season = updates.season;
+      if (updates.price !== undefined) item.price = Number(updates.price) || 0;
+    }
   },
 
   // 移进/移出脏衣篓、或改变衣服状态
@@ -338,6 +459,16 @@ const actions = {
     return newOutfit;
   },
 
+  // 修改穿搭方案
+  updateOutfit(id, updates) {
+    const outfit = state.outfits.find(o => o.id === id);
+    if (outfit) {
+      if (updates.name !== undefined) outfit.name = updates.name;
+      if (updates.clothingIds !== undefined) outfit.clothingIds = updates.clothingIds;
+      if (updates.season !== undefined) outfit.season = updates.season;
+    }
+  },
+
   // 切换收藏状态
   toggleOutfitFavorite(id) {
     const outfit = state.outfits.find(o => o.id === id);
@@ -352,15 +483,17 @@ const actions = {
   },
 
   // 记录穿搭历史
-  addRecord({ date, outfitId, clothingIds, weather, note }) {
-    // 检查今天是否已有记录，若有则覆盖，若无则新建
+  addRecord({ date, outfitId, clothingIds, weather, note, period }) {
+    // 检查今天特定时段是否已有记录，若有则覆盖，若无则新建
     const targetDate = date || getOffsetDateString(0);
-    const existingIndex = state.records.findIndex(r => r.characterId === state.currentCharacterId && r.date === targetDate);
+    const targetPeriod = period || '全天';
+    const existingIndex = state.records.findIndex(r => r.characterId === state.currentCharacterId && r.date === targetDate && r.period === targetPeriod);
     
     const recordData = {
       id: 'rec_' + Date.now(),
       characterId: state.currentCharacterId,
       date: targetDate,
+      period: targetPeriod,
       outfitId: outfitId || null,
       clothingIds: clothingIds || [],
       weather: weather || '晴 20℃',
@@ -422,6 +555,39 @@ const actions = {
   // 更新配置
   updateLaundryConfig(config) {
     Object.assign(state.laundryConfig, config);
+  },
+
+  // 保存周穿搭计划
+  saveWeeklyPlan({ dayOfWeek, outfitId, clothingIds, note, plannerId }) {
+    const existingIndex = state.weeklyPlans.findIndex(p => p.characterId === state.currentCharacterId && p.dayOfWeek === Number(dayOfWeek));
+    
+    const planData = {
+      id: 'plan_' + Date.now(),
+      characterId: state.currentCharacterId,
+      dayOfWeek: Number(dayOfWeek),
+      outfitId: outfitId || null,
+      clothingIds: clothingIds || [],
+      plannerId: plannerId || state.currentCharacterId,
+      note: note || '',
+      updateTime: Date.now()
+    };
+
+    if (existingIndex > -1) {
+      state.weeklyPlans[existingIndex] = planData;
+    } else {
+      state.weeklyPlans.push(planData);
+    }
+    return planData;
+  },
+
+  // 删除周穿搭计划
+  deleteWeeklyPlan(id) {
+    state.weeklyPlans = state.weeklyPlans.filter(p => p.id !== id);
+  },
+
+  // 更新数据看板自定义展示品类
+  updateDashboardCategories(list) {
+    state.dashboardCategories = list || [];
   }
 };
 
@@ -471,6 +637,11 @@ const laundryReminder = {
       reasonType = 'time';
       title = '衣服呼唤清洗';
       message = `“${oldestItemName}”已经在脏衣篓睡了 ${Math.floor(maxDays)} 天啦。它在呼唤阳光和香喷喷的泡泡～`;
+    } else if (dirtyItems.length > 0) {
+      isTriggered = false;
+      reasonType = 'normal';
+      title = '衣服等候清洗';
+      message = `当前脏衣篓积攒了 ${dirtyItems.length} 件衣物。点击我查看脏衣明细，或一键洗净归库～`;
     }
 
     return {

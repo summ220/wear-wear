@@ -37,7 +37,7 @@
 						v-for="item in getters.currentOutfits" 
 						:key="item.id"
 						class="outfit-large-card"
-						@longpress="confirmDeleteOutfit(item)"
+						@longpress="manageOutfitItem(item)"
 					>
 						<!-- 拼图展示区 -->
 						<view class="puzzle-grid" :class="'grid-' + Math.min(item.clothingIds.length, 4)">
@@ -77,7 +77,7 @@
 					</view>
 				</view>
 				
-				<view v-else class="empty-state">
+				<view class="empty-state" v-else>
 					<text class="empty-emoji">🧥</text>
 					<text class="empty-title">还没有穿搭方案</text>
 					<text class="empty-desc">赶紧点击右上角“新建搭配”，给你的衣服寻找完美伴侣吧！</text>
@@ -144,7 +144,7 @@
 		</view>
 
 		<!-- 本地子弹窗组件 -->
-		<create-outfit-drawer :show="showCreateDrawer" @close="showCreateDrawer = false" @success="onCreateSuccess"></create-outfit-drawer>
+		<create-outfit-drawer :show="showCreateDrawer" :editId="editOutfitId" @close="closeCreateDrawer" @success="onCreateSuccess"></create-outfit-drawer>
 
 		<!-- 全局自定义 TabBar -->
 		<custom-tab-bar activeTab="outfit"></custom-tab-bar>
@@ -164,6 +164,12 @@ const { state, getters, actions } = store;
 const contentPaddingTop = ref(64);
 const currentSubTab = ref('outfits'); // 'outfits' | 'diary'
 const showCreateDrawer = ref(false);
+const editOutfitId = ref('');
+
+const closeCreateDrawer = () => {
+	showCreateDrawer.value = false;
+	editOutfitId.value = '';
+};
 
 onShow(() => {
 	uni.hideTabBar({ animation: false });
@@ -276,14 +282,34 @@ const setAsToday = (item) => {
 	});
 };
 
-const confirmDeleteOutfit = (item) => {
-	uni.showModal({
-		title: '删除方案',
-		content: `确认解散搭配方案「${item.name}」吗？衣服单品不会被删除。`,
+const manageOutfitItem = (item) => {
+	// #ifdef MP-WEIXIN
+	uni.vibrateShort({ type: 'medium' });
+	// #endif
+	
+	uni.showActionSheet({
+		itemList: [
+			'编辑搭配方案 ✏️',
+			'设为今日穿戴 🏃',
+			'删除搭配方案 🗑️'
+		],
 		success: (res) => {
-			if (res.confirm) {
-				actions.deleteOutfit(item.id);
-				uni.showToast({ title: '已解散', icon: 'none' });
+			if (res.tapIndex === 0) {
+				editOutfitId.value = item.id;
+				showCreateDrawer.value = true;
+			} else if (res.tapIndex === 1) {
+				setAsToday(item);
+			} else if (res.tapIndex === 2) {
+				uni.showModal({
+					title: '删除方案',
+					content: `确认解散搭配方案「${item.name}」吗？衣服单品不会被删除。`,
+					success: (deleteRes) => {
+						if (deleteRes.confirm) {
+							actions.deleteOutfit(item.id);
+							uni.showToast({ title: '已解散', icon: 'none' });
+						}
+					}
+				});
 			}
 		}
 	});
@@ -305,6 +331,7 @@ const deleteRecord = (id) => {
 		}
 	});
 };
+
 </script>
 
 <style scoped>

@@ -110,6 +110,22 @@
 								mode="aspectFill"
 								@tap="newChar.avatar = img"
 							></image>
+							
+							<!-- 自定义上传头像的预览 -->
+							<image 
+								v-if="customUploadedAvatar"
+								class="avatar-option" 
+								:class="{ selected: newChar.avatar === customUploadedAvatar }"
+								:src="customUploadedAvatar" 
+								mode="aspectFill"
+								@tap="newChar.avatar = customUploadedAvatar"
+							></image>
+							
+							<!-- 上传自定义头像触发按钮 -->
+							<view class="avatar-option btn-upload-avatar" @tap="chooseCustomAvatar">
+								<text class="upload-avatar-plus">+</text>
+								<text class="upload-avatar-txt">自定义</text>
+							</view>
 						</view>
 					</view>
 				</view>
@@ -211,8 +227,58 @@ const showAddDialog = () => {
 	showAddModal.value = true;
 };
 
+const customUploadedAvatar = ref('');
+
+const chooseCustomAvatar = () => {
+	console.log('--- 自定义头像上传按钮被点击 ---');
+	
+	// 优先尝试微信最新推荐的 chooseMedia API，若没有则平滑降级使用 chooseImage
+	if (uni.chooseMedia) {
+		uni.chooseMedia({
+			count: 1,
+			mediaType: ['image'],
+			sizeType: ['compressed'],
+			sourceType: ['album', 'camera'],
+			success: (res) => {
+				console.log('chooseMedia 成功获取资源:', res);
+				const tempFilePath = res.tempFiles[0]?.tempFilePath;
+				if (tempFilePath) {
+					customUploadedAvatar.value = tempFilePath;
+					newChar.value.avatar = tempFilePath;
+				}
+			},
+			fail: (err) => {
+				console.error('chooseMedia 调起失败，尝试降级 chooseImage:', err);
+				fallbackChooseImage();
+			}
+		});
+	} else {
+		fallbackChooseImage();
+	}
+};
+
+const fallbackChooseImage = () => {
+	uni.chooseImage({
+		count: 1,
+		sizeType: ['compressed'],
+		sourceType: ['album', 'camera'],
+		success: (res) => {
+			console.log('chooseImage 成功获取图片:', res);
+			const tempFilePath = res.tempFilePaths[0];
+			if (tempFilePath) {
+				customUploadedAvatar.value = tempFilePath;
+				newChar.value.avatar = tempFilePath;
+			}
+		},
+		fail: (err) => {
+			console.error('chooseImage 最终获取图片失败:', err);
+		}
+	});
+};
+
 const closeAddModal = () => {
 	showAddModal.value = false;
+	customUploadedAvatar.value = '';
 };
 
 const submitCharacter = () => {
@@ -616,6 +682,29 @@ const confirmDeleteCharacter = (char) => {
 .avatar-option.selected {
 	border-color: var(--primary-color);
 	transform: scale(1.1);
+}
+
+.btn-upload-avatar {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	border: 2rpx dashed rgba(139, 126, 116, 0.3);
+	background-color: rgba(139, 126, 116, 0.03);
+	box-sizing: border-box;
+}
+
+.upload-avatar-plus {
+	font-size: 20rpx;
+	font-weight: bold;
+	color: var(--text-muted);
+	line-height: 1;
+}
+
+.upload-avatar-txt {
+	font-size: 14rpx;
+	color: var(--text-light);
+	margin-top: 2rpx;
 }
 
 .modal-footer {

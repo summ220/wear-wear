@@ -5,9 +5,14 @@
 		
 		<!-- 页面内容 -->
 		<view class="tab-content animate-fade">
-			<!-- 1. 情侣共享空间管理 -->
+			<!-- 1. 共享空间与洗衣配置整合面板 -->
 			<view class="setting-section-card glass-card">
-				<view class="card-title">💞 情侣共享衣橱</view>
+				<view class="card-title-row">
+					<view class="card-title">💞 共享空间与配置</view>
+					<view class="btn-config-toggle-laundry" @tap="showLaundryConfig = !showLaundryConfig">
+						⚙️ {{ showLaundryConfig ? '收起配置' : '配置偏好' }}
+					</view>
+				</view>
 				
 				<!-- 情况 A：未绑定 -->
 				<view v-if="!isBound" class="bind-box">
@@ -27,7 +32,7 @@
 						/>
 						<button class="btn-bind" @tap="bindPartner">绑定</button>
 					</view>
-					<text class="bind-tip">绑定后，你们可以随时查看并装扮对方的衣橱哦～</text>
+					<text class="bind-tip">绑定后，你们可以随时查看并装扮对方 of 衣橱哦～</text>
 				</view>
 
 				<!-- 情况 B：已绑定 -->
@@ -42,83 +47,189 @@
 						<text class="btn-unbind" @tap="unbindPartner">解除绑定</text>
 					</view>
 				</view>
+
+				<!-- 洗衣提醒配置区域（独立展示，不受绑定关系影响） -->
+				<view class="laundry-config-section">
+					<!-- 提示简报 -->
+					<view class="laundry-brief-bar animate-fade" v-if="!showLaundryConfig">
+						🧺 洗衣提醒：脏衣满 {{ state.laundryConfig.maxDirtyCount }}件 或 闲置超 {{ state.laundryConfig.dirtyDaysThreshold }}天
+					</view>
+
+					<!-- 折叠的步进配置区 -->
+					<view class="laundry-config-expand animate-fade" v-if="showLaundryConfig">
+						<view class="setting-item flex-stepper">
+							<text class="setting-label">脏衣件数上限：</text>
+							<view class="stepper-box">
+								<view class="stepper-btn" @tap="adjustMaxCount(-1)">-</view>
+								<input 
+									class="stepper-input" 
+									type="number" 
+									:value="state.laundryConfig.maxDirtyCount" 
+									@blur="validateMaxCount" 
+								/>
+								<text class="stepper-unit">件</text>
+								<view class="stepper-btn" @tap="adjustMaxCount(1)">+</view>
+							</view>
+						</view>
+						<view class="setting-item flex-stepper">
+							<text class="setting-label">最长未洗天数：</text>
+							<view class="stepper-box">
+								<view class="stepper-btn" @tap="adjustMaxDays(-1)">-</view>
+								<input 
+									class="stepper-input" 
+									type="number" 
+									:value="state.laundryConfig.dirtyDaysThreshold" 
+									@blur="validateMaxDays" 
+								/>
+								<text class="stepper-unit">天</text>
+								<view class="stepper-btn" @tap="adjustMaxDays(1)">+</view>
+							</view>
+						</view>
+					</view>
+				</view>
 			</view>
 
-			<!-- 2. 洗衣提醒参数设置 -->
+			<!-- 2. 衣橱数据实验室 (聚合品类统计、CPW理财及断舍离) -->
 			<view class="setting-section-card glass-card">
-				<view class="card-title">🧺 洗衣提醒偏好</view>
-				<view class="setting-item">
-					<view class="setting-label-row">
-						<text class="setting-label">脏衣篓件数上限：</text>
-						<text class="setting-val">{{ state.laundryConfig.maxDirtyCount }} 件</text>
-					</view>
-					<slider 
-						class="setting-slider" 
-						:value="state.laundryConfig.maxDirtyCount" 
-						min="2" 
-						max="10" 
-						activeColor="#8B7E74" 
-						backgroundColor="#EAE5E1"
-						block-color="#8B7E74"
-						block-size="20"
-						@change="onMaxCountChange"
-					/>
-				</view>
-				<view class="setting-item">
-					<view class="setting-label-row">
-						<text class="setting-label">最长未洗天数：</text>
-						<text class="setting-val">{{ state.laundryConfig.dirtyDaysThreshold }} 天</text>
-					</view>
-					<slider 
-						class="setting-slider" 
-						:value="state.laundryConfig.dirtyDaysThreshold" 
-						min="2" 
-						max="10" 
-						activeColor="#8B7E74" 
-						backgroundColor="#EAE5E1"
-						block-color="#8B7E74"
-						block-size="20"
-						@change="onMaxDaysChange"
-					/>
-				</view>
-			</view>
-
-			<!-- 3. 心愿单（还需要买什么） -->
-			<view class="wishlist-section">
-				<view class="section-header">
-					<text class="section-title">心愿单 · 还想买什么</text>
-					<view class="btn-wish-add" @tap="showWishDrawer = true">+ 许愿新衣服</view>
-				</view>
-
-				<view v-if="getters.currentWishlist.length > 0" class="wish-list">
+				<!-- 卡片头部 Tab 切页 -->
+				<view class="dashboard-tabs-header">
 					<view 
-						v-for="item in getters.currentWishlist" 
-						:key="item.id"
-						class="wish-card"
-						@longpress="confirmDeleteWish(item)"
+						class="tab-btn" 
+						:class="{ active: currentDataTab === 'stats' }"
+						@tap="currentDataTab = 'stats'"
 					>
-						<image class="wish-img" :src="item.imageUrl" mode="aspectFill"></image>
-						<view class="wish-info">
-							<text class="wish-name">{{ item.name }}</text>
-							<text class="wish-tag">{{ item.category }} · 适合{{ item.season }}季</text>
-							<view class="wish-bottom">
-								<text class="wish-price">￥{{ item.price }}</text>
-								<button class="btn-buy" @tap="buyWishItem(item)">买下了</button>
+						📊 品类统计
+					</view>
+					<view 
+						class="tab-btn" 
+						:class="{ active: currentDataTab === 'finance' }"
+						@tap="currentDataTab = 'finance'"
+					>
+						💰 性价比理财
+					</view>
+				</view>
+				
+				<!-- TAB 1: 📊 品类统计 -->
+				<view class="tab-view-content animate-fade" v-if="currentDataTab === 'stats'">
+					<view class="card-title-row" style="margin-top: 10rpx;">
+						<view class="card-title">当前衣橱分布</view>
+						<view class="btn-config-dashboard" @tap="showConfigDashboard = !showConfigDashboard">
+							⚙️ {{ showConfigDashboard ? '收起配置' : '配置品类' }}
+						</view>
+					</view>
+
+					<!-- 看板显示品类自定义配置面板 -->
+					<view class="dashboard-config-panel animate-fade" v-if="showConfigDashboard">
+						<text class="config-desc">勾选您要在下方看板统计中展示的衣物分类：</text>
+						<view class="config-tag-list">
+							<view 
+								v-for="cat in allCategories" 
+								:key="cat"
+								class="config-tag-item"
+								:class="{ active: state.dashboardCategories.includes(cat) }"
+								@tap="toggleDashboardCategory(cat)"
+							>
+								{{ cat }}
+							</view>
+						</view>
+					</view>
+
+					<view class="stat-grid">
+						<view class="stat-item">
+							<text class="stat-num">{{ statData.total }}</text>
+							<text class="stat-label">总单品</text>
+						</view>
+						<view class="stat-item">
+							<text class="stat-num clean">{{ statData.clean }}</text>
+							<text class="stat-label">在库干净</text>
+						</view>
+						<view class="stat-item">
+							<text class="stat-num dirty">{{ statData.dirty }}</text>
+							<text class="stat-label">待洗脏衣</text>
+						</view>
+						<view class="stat-item">
+							<text class="stat-num punch">{{ statData.punchCount }}</text>
+							<text class="stat-label">累计打卡</text>
+						</view>
+					</view>
+					
+					<view class="category-progress-list">
+						<view 
+							v-for="cat in statData.categories" 
+							:key="cat.name" 
+							class="progress-item animate-fade"
+						>
+							<view class="progress-info">
+								<text class="progress-name">{{ cat.name }}</text>
+								<text class="progress-count">{{ cat.count }}件 ({{ cat.percent }}%)</text>
+							</view>
+							<view class="progress-track">
+								<view class="progress-bar" :style="{ width: cat.percent + '%', backgroundColor: cat.color }"></view>
 							</view>
 						</view>
 					</view>
 				</view>
 				
-				<view v-else class="empty-state">
-					<text class="empty-emoji">💸</text>
-					<text class="empty-title">没有待买心愿</text>
-					<text class="empty-desc">想为未来的自己添置什么好物？点击右上角许愿吧～</text>
+				<!-- TAB 2: 💰 性价比理财 -->
+				<view class="tab-view-content animate-fade" v-if="currentDataTab === 'finance'">
+					<view class="card-title-row" style="margin-top: 10rpx; margin-bottom: 24rpx;">
+						<view class="card-title">理财性价比分析</view>
+						<text class="total-spend-tag">累计投入 ￥{{ cpwData.totalSpend }}</text>
+					</view>
+
+					<!-- 性价比 Top 3 -->
+					<view class="cpw-sub-section">
+						<view class="cpw-sub-title">👑 性价比之王 (单次穿着成本最低)</view>
+						<view v-if="cpwData.topValuable.length > 0" class="cpw-list">
+							<view 
+								v-for="(item, idx) in cpwData.topValuable" 
+								:key="item.id"
+								class="cpw-item animate-fade"
+							>
+								<view class="cpw-item-rank">{{ idx + 1 }}</view>
+								<image class="cpw-item-img" :src="item.imageUrl" mode="aspectFill"></image>
+								<view class="cpw-item-info">
+									<text class="cpw-item-name">{{ item.name }}</text>
+									<text class="cpw-item-meta">价格 ￥{{ item.price }} · 已穿 {{ item.wearCount }} 次</text>
+								</view>
+								<view class="cpw-item-score">
+									<text class="cpw-score-num">￥{{ item.cpw }}</text>
+									<text class="cpw-score-label">/次</text>
+								</view>
+							</view>
+						</view>
+						<view v-else class="cpw-empty-tip">
+							暂无性价比数据，请在衣橱页面长按单品卡片录入价格，并在出行前多多打卡哦～
+						</view>
+					</view>
+
+					<!-- 吃灰冷宫断舍离 -->
+					<view class="cpw-sub-section" style="margin-top: 30rpx;">
+						<view class="cpw-sub-title">❄️ 压箱底冷宫 (买入超30天从未穿过)</view>
+						<view v-if="cpwData.coldClothings.length > 0" class="cold-list-scroll">
+							<scroll-view scroll-x="true" class="cold-scroll-view">
+								<view class="cold-list-row">
+									<view 
+										v-for="item in cpwData.coldClothings" 
+										:key="item.id"
+										class="cold-card animate-fade"
+										@tap="promptDeclutter(item)"
+									>
+										<image class="cold-img" :src="item.imageUrl" mode="aspectFill"></image>
+										<text class="cold-name">{{ item.name }}</text>
+										<text class="cold-days">闲置 {{ item.days }} 天</text>
+										<view class="btn-declutter-action">断舍离 🗑️</view>
+									</view>
+								</view>
+							</scroll-view>
+						</view>
+						<view v-else class="cpw-empty-tip font-success">
+							太棒了！您的衣服出镜率很高，没有超过30天未穿的吃灰单品 💖
+						</view>
+					</view>
 				</view>
 			</view>
 		</view>
-
-		<!-- 本地子弹窗组件 -->
-		<add-wish-drawer :show="showWishDrawer" @close="showWishDrawer = false" @success="onWishSuccess"></add-wish-drawer>
 
 		<!-- 全局自定义 TabBar -->
 		<custom-tab-bar activeTab="mine"></custom-tab-bar>
@@ -138,6 +249,8 @@ const { state, getters, actions } = store;
 const contentPaddingTop = ref(64);
 const partnerCode = ref('');
 const showWishDrawer = ref(false);
+const showLaundryConfig = ref(false);
+const currentDataTab = ref('stats'); // 'stats' | 'finance'
 
 onShow(() => {
 	uni.hideTabBar({ animation: false });
@@ -156,6 +269,38 @@ onMounted(() => {
 });
 
 const currentCharacter = computed(() => getters.currentCharacter);
+
+const statData = computed(() => {
+	const currentClothings = getters.currentClothings || [];
+	const total = currentClothings.length;
+	const clean = currentClothings.filter(c => c.status === '在库').length;
+	const dirty = currentClothings.filter(c => c.status === '脏衣篓').length;
+	const punchCount = getters.currentRecords.length;
+	
+	const allCats = ['外套', '上装', '下装', '裙装', '鞋履', '包袋', '配饰', '帽子', '内衣/家居'];
+	const categories = allCats
+		.filter(cat => state.dashboardCategories.includes(cat))
+		.map(cat => {
+			const count = currentClothings.filter(c => c.category === cat).length;
+			const percent = total > 0 ? Math.round((count / total) * 100) : 0;
+			const idx = allCats.indexOf(cat);
+			const colors = ['#8B7E74', '#A2968E', '#BBAEA6', '#C2B8B2', '#D3C3B9', '#8C968A', '#9CA49A', '#B6BEB4', '#CAD2C9'];
+			return {
+				name: cat,
+				count,
+				percent,
+				color: colors[idx] || '#8B7E74'
+			};
+		});
+	
+	return {
+		total,
+		clean,
+		dirty,
+		punchCount,
+		categories
+	};
+});
 
 const isBound = ref(false);
 const partnerInfo = computed(() => {
@@ -200,12 +345,53 @@ const unbindPartner = () => {
 	});
 };
 
-const onMaxCountChange = (e) => {
-	actions.updateLaundryConfig({ maxDirtyCount: e.detail.value });
+// 看板自定义配置面板相关 JS
+const showConfigDashboard = ref(false);
+const allCategories = ['外套', '上装', '下装', '裙装', '鞋履', '包袋', '配饰', '帽子', '内衣/家居'];
+
+const toggleDashboardCategory = (cat) => {
+	let list = [...state.dashboardCategories];
+	const index = list.indexOf(cat);
+	if (index > -1) {
+		if (list.length <= 1) {
+			uni.showToast({ title: '请至少保留一个品类哦', icon: 'none' });
+			return;
+		}
+		list.splice(index, 1);
+	} else {
+		list.push(cat);
+	}
+	actions.updateDashboardCategories(list);
 };
 
-const onMaxDaysChange = (e) => {
-	actions.updateLaundryConfig({ dirtyDaysThreshold: e.detail.value });
+// 洗衣提醒偏好步进器调整（取消最多10件/天的硬限制，支持完全自定义）
+const adjustMaxCount = (step) => {
+	const current = Number(state.laundryConfig.maxDirtyCount) || 3;
+	const newVal = Math.max(1, current + step);
+	actions.updateLaundryConfig({ maxDirtyCount: newVal });
+};
+
+const adjustMaxDays = (step) => {
+	const current = Number(state.laundryConfig.dirtyDaysThreshold) || 3;
+	const newVal = Math.max(1, current + step);
+	actions.updateLaundryConfig({ dirtyDaysThreshold: newVal });
+};
+
+// 输入框手动输入失去焦点后的值校验
+const validateMaxCount = (e) => {
+	let val = parseInt(e.detail.value);
+	if (isNaN(val) || val < 1) {
+		val = 3;
+	}
+	actions.updateLaundryConfig({ maxDirtyCount: val });
+};
+
+const validateMaxDays = (e) => {
+	let val = parseInt(e.detail.value);
+	if (isNaN(val) || val < 1) {
+		val = 3;
+	}
+	actions.updateLaundryConfig({ dirtyDaysThreshold: val });
 };
 
 const buyWishItem = (item) => {
@@ -220,6 +406,38 @@ const buyWishItem = (item) => {
 		}
 	});
 };
+
+// CPW性价比分析数据源
+const cpwData = computed(() => getters.cpwAnalysis);
+
+// 断舍离冷宫处理弹窗
+const promptDeclutter = (item) => {
+	uni.showActionSheet({
+		itemList: ['移出衣橱 (彻底删除) 🗑️', '安排今天穿 (去打卡打卡) 🏃', '暂不处理'],
+		success: (res) => {
+			if (res.tapIndex === 0) {
+				uni.showModal({
+					title: '确认断舍离',
+					content: `确认将「${item.name}」彻底移出衣橱吗？闲置单品断舍离有助于保持衣柜清爽哦。`,
+					success: (confirmRes) => {
+						if (confirmRes.confirm) {
+							actions.deleteClothing(item.id);
+							uni.showToast({ title: '已断舍离移出', icon: 'none' });
+						}
+					}
+				});
+			} else if (res.tapIndex === 1) {
+				uni.switchTab({
+					url: '/pages/index/index',
+					success: () => {
+						uni.showToast({ title: '去首页点击今日日程打卡吧～', icon: 'none', duration: 2500 });
+					}
+				});
+			}
+		}
+	});
+};
+
 
 const confirmDeleteWish = (item) => {
 	uni.showModal({
@@ -339,6 +557,61 @@ const onWishSuccess = () => {
 	color: var(--text-light);
 }
 
+/* 洗衣简报与折叠配置 */
+.laundry-brief-bar {
+	font-size: 20rpx;
+	color: var(--text-muted);
+	background-color: var(--bg-color);
+	padding: 12rpx 20rpx;
+	border-radius: 14rpx;
+	margin-top: 10rpx;
+	text-align: center;
+	border: 1px solid rgba(139, 126, 116, 0.05);
+	font-weight: 500;
+}
+
+.btn-config-toggle-laundry {
+	font-size: 20rpx;
+	color: var(--primary-color);
+	font-weight: bold;
+	background-color: rgba(139, 126, 116, 0.06);
+	padding: 6rpx 16rpx;
+	border-radius: 12rpx;
+}
+
+.laundry-config-expand {
+	margin-top: 24rpx;
+	padding-top: 24rpx;
+	border-top: 1px dashed rgba(139, 126, 116, 0.15);
+}
+
+/* 整合数据看版 Tab 导航样式 */
+.dashboard-tabs-header {
+	display: flex;
+	background-color: var(--bg-color);
+	border-radius: 20rpx;
+	padding: 6rpx;
+	margin-bottom: 24rpx;
+	border: 1px solid rgba(139, 126, 116, 0.05);
+}
+
+.dashboard-tabs-header .tab-btn {
+	flex: 1;
+	text-align: center;
+	font-size: 24rpx;
+	font-weight: 700;
+	color: var(--text-muted);
+	padding: 14rpx 0;
+	border-radius: 16rpx;
+	transition: all 0.2s;
+}
+
+.dashboard-tabs-header .tab-btn.active {
+	background-color: var(--card-bg);
+	color: var(--text-dark);
+	box-shadow: 0 4rpx 12rpx rgba(139, 126, 116, 0.05);
+}
+
 .bound-box {
 	display: flex;
 	flex-direction: column;
@@ -412,9 +685,212 @@ const onWishSuccess = () => {
 	color: var(--text-dark);
 }
 
-.setting-slider {
-	margin: 0;
-	padding: 10rpx 0;
+/* 自定义步进器样式 */
+.flex-stepper {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	margin-bottom: 30rpx;
+}
+
+.stepper-box {
+	display: flex;
+	align-items: center;
+	background-color: var(--bg-color);
+	border: 1px solid rgba(139, 126, 116, 0.15);
+	border-radius: 18rpx;
+	padding: 4rpx;
+	overflow: hidden;
+}
+
+.stepper-btn {
+	width: 54rpx;
+	height: 54rpx;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	font-size: 28rpx;
+	font-weight: bold;
+	color: var(--text-muted);
+	background-color: var(--card-bg);
+	border-radius: 14rpx;
+	box-shadow: 0 2rpx 6rpx rgba(0, 0, 0, 0.02);
+	transition: background-color 0.2s;
+}
+
+.stepper-btn:active {
+	background-color: rgba(139, 126, 116, 0.05);
+}
+
+.stepper-input {
+	width: 80rpx;
+	height: 54rpx;
+	text-align: center;
+	font-size: 24rpx;
+	font-weight: 700;
+	color: var(--text-dark);
+}
+
+.stepper-unit {
+	font-size: 20rpx;
+	color: var(--text-light);
+	margin-right: 12rpx;
+	font-weight: 500;
+}
+
+/* 看板标题及品类配置面板 */
+.card-title-row {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	margin-bottom: 24rpx;
+}
+
+.card-title-row .card-title {
+	margin-bottom: 0;
+}
+
+.btn-config-dashboard {
+	font-size: 20rpx;
+	color: var(--primary-color);
+	font-weight: bold;
+	background-color: rgba(139, 126, 116, 0.06);
+	padding: 6rpx 16rpx;
+	border-radius: 12rpx;
+}
+
+.dashboard-config-panel {
+	background-color: var(--bg-color);
+	border-radius: 20rpx;
+	padding: 20rpx;
+	margin-bottom: 24rpx;
+	border: 1px dashed rgba(139, 126, 116, 0.15);
+}
+
+.config-desc {
+	font-size: 18rpx;
+	color: var(--text-light);
+	margin-bottom: 16rpx;
+	display: block;
+}
+
+.config-tag-list {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 12rpx;
+}
+
+.config-tag-item {
+	font-size: 20rpx;
+	color: var(--text-muted);
+	background-color: var(--card-bg);
+	padding: 8rpx 20rpx;
+	border-radius: 24rpx;
+	border: 1px solid rgba(139, 126, 116, 0.08);
+	transition: all 0.2s;
+}
+
+.config-tag-item.active {
+	color: var(--text-dark);
+	background-color: var(--primary-light);
+	border-color: var(--primary-color);
+	font-weight: bold;
+}
+
+/* 看板样式 */
+.stat-grid {
+	display: flex;
+	justify-content: space-between;
+	margin-bottom: 40rpx;
+	background-color: var(--bg-color);
+	border-radius: 20rpx;
+	padding: 24rpx 10rpx;
+	border: 1px solid rgba(139, 126, 116, 0.05);
+}
+
+.stat-item {
+	flex: 1;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	position: relative;
+}
+
+.stat-item:not(:last-child)::after {
+	content: '';
+	position: absolute;
+	right: 0;
+	top: 20%;
+	height: 60%;
+	width: 1px;
+	background-color: rgba(139, 126, 116, 0.1);
+}
+
+.stat-num {
+	font-size: 36rpx;
+	font-weight: 800;
+	color: var(--text-dark);
+	margin-bottom: 6rpx;
+}
+
+.stat-num.clean {
+	color: #7D8F7B;
+}
+
+.stat-num.dirty {
+	color: #C89595;
+}
+
+.stat-num.punch {
+	color: #B59F8B;
+}
+
+.stat-label {
+	font-size: 18rpx;
+	color: var(--text-muted);
+	font-weight: bold;
+}
+
+.category-progress-list {
+	display: flex;
+	flex-direction: column;
+	gap: 20rpx;
+}
+
+.progress-item {
+	display: flex;
+	flex-direction: column;
+}
+
+.progress-info {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	margin-bottom: 8rpx;
+}
+
+.progress-name {
+	font-size: 22rpx;
+	color: var(--text-dark);
+	font-weight: 600;
+}
+
+.progress-count {
+	font-size: 20rpx;
+	color: var(--text-muted);
+}
+
+.progress-track {
+	height: 10rpx;
+	background-color: var(--bg-color);
+	border-radius: 6rpx;
+	overflow: hidden;
+}
+
+.progress-bar {
+	height: 100%;
+	border-radius: 6rpx;
+	transition: width 0.6s cubic-bezier(0.25, 1, 0.5, 1);
 }
 
 /* 心愿单列表 */
@@ -546,5 +1022,174 @@ const onWishSuccess = () => {
 	font-size: 22rpx;
 	color: var(--text-light);
 	line-height: 1.4;
+}
+
+/* CPW 理财性价比分析样式 */
+.total-spend-tag {
+	font-size: 20rpx;
+	color: var(--primary-color);
+	background-color: var(--primary-light);
+	padding: 4rpx 16rpx;
+	border-radius: 12rpx;
+	font-weight: bold;
+}
+
+.cpw-sub-section {
+	width: 100%;
+}
+
+.cpw-sub-title {
+	font-size: 22rpx;
+	font-weight: 700;
+	color: var(--text-dark);
+	margin-bottom: 16rpx;
+	display: block;
+}
+
+.cpw-list {
+	display: flex;
+	flex-direction: column;
+	gap: 16rpx;
+}
+
+.cpw-item {
+	display: flex;
+	align-items: center;
+	background-color: var(--bg-color);
+	padding: 16rpx;
+	border-radius: 20rpx;
+	border: 1px solid rgba(139, 126, 116, 0.04);
+}
+
+.cpw-item-rank {
+	font-size: 24rpx;
+	font-weight: 800;
+	color: var(--primary-color);
+	width: 40rpx;
+	text-align: center;
+}
+
+.cpw-item-img {
+	width: 80rpx;
+	height: 80rpx;
+	border-radius: 12rpx;
+	margin-left: 12rpx;
+	background-color: var(--card-bg);
+}
+
+.cpw-item-info {
+	flex: 1;
+	margin-left: 16rpx;
+	display: flex;
+	flex-direction: column;
+	gap: 4rpx;
+}
+
+.cpw-item-name {
+	font-size: 22rpx;
+	font-weight: 700;
+	color: var(--text-dark);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	width: 280rpx;
+}
+
+.cpw-item-meta {
+	font-size: 16rpx;
+	color: var(--text-light);
+}
+
+.cpw-item-score {
+	display: flex;
+	align-items: baseline;
+	color: var(--primary-color);
+}
+
+.cpw-score-num {
+	font-size: 28rpx;
+	font-weight: bold;
+}
+
+.cpw-score-label {
+	font-size: 16rpx;
+	margin-left: 2rpx;
+	font-weight: 500;
+}
+
+.cpw-empty-tip {
+	font-size: 18rpx;
+	color: var(--text-light);
+	text-align: center;
+	padding: 24rpx 0;
+}
+
+.font-success {
+	color: #8C968A;
+}
+
+/* 冷宫断舍离横滑列表 */
+.cold-list-scroll {
+	width: 100%;
+	overflow: hidden;
+}
+
+.cold-scroll-view {
+	width: 100%;
+	white-space: nowrap;
+}
+
+.cold-list-row {
+	display: flex;
+	gap: 16rpx;
+	padding: 4rpx 0;
+}
+
+.cold-card {
+	display: inline-flex;
+	flex-direction: column;
+	align-items: center;
+	width: 180rpx;
+	background-color: var(--bg-color);
+	border-radius: 20rpx;
+	padding: 16rpx;
+	border: 1px solid rgba(139, 126, 116, 0.05);
+	flex-shrink: 0;
+}
+
+.cold-img {
+	width: 120rpx;
+	height: 120rpx;
+	border-radius: 14rpx;
+	background-color: var(--card-bg);
+	margin-bottom: 12rpx;
+}
+
+.cold-name {
+	font-size: 18rpx;
+	font-weight: 700;
+	color: var(--text-dark);
+	width: 140rpx;
+	text-align: center;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	margin-bottom: 4rpx;
+}
+
+.cold-days {
+	font-size: 16rpx;
+	color: var(--status-dirty);
+	font-weight: 500;
+	margin-bottom: 12rpx;
+}
+
+.btn-declutter-action {
+	font-size: 16rpx;
+	color: #FFFFFF;
+	background-color: var(--primary-color);
+	padding: 4rpx 16rpx;
+	border-radius: 10rpx;
+	font-weight: bold;
 }
 </style>

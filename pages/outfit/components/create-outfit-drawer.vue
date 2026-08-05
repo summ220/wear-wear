@@ -2,7 +2,7 @@
 	<view v-if="show" class="drawer-overlay" @tap="close">
 		<view class="drawer-card animate-fade" @tap.stop>
 			<view class="drawer-header">
-				<text class="drawer-title">新建搭配方案</text>
+				<text class="drawer-title">{{ editId ? '编辑搭配方案' : '新建搭配方案' }}</text>
 				<text class="drawer-close" @tap="close">×</text>
 			</view>
 			
@@ -68,12 +68,16 @@
 import { ref, watch, defineProps, defineEmits } from 'vue';
 import store from '@/store/index.js';
 
-const { getters, actions } = store;
+const { state, getters, actions } = store;
 
 const props = defineProps({
 	show: {
 		type: Boolean,
 		default: false
+	},
+	editId: {
+		type: String,
+		default: ''
 	}
 });
 
@@ -85,15 +89,26 @@ const form = ref({
 	clothingIds: []
 });
 
-watch(() => props.show, (newVal) => {
-	if (newVal) {
+watch(() => [props.show, props.editId], ([showVal, editIdVal]) => {
+	if (showVal) {
+		if (editIdVal) {
+			const o = state.outfits.find(item => item.id === editIdVal);
+			if (o) {
+				form.value = {
+					name: o.name,
+					season: o.season,
+					clothingIds: [...o.clothingIds]
+				};
+				return;
+			}
+		}
 		form.value = {
 			name: '',
 			season: '春',
 			clothingIds: []
 		};
 	}
-});
+}, { immediate: true });
 
 const close = () => {
 	emit('close');
@@ -118,11 +133,17 @@ const submit = () => {
 		return;
 	}
 	
-	actions.addOutfit({
+	const payload = {
 		name: form.value.name.trim(),
 		clothingIds: form.value.clothingIds,
 		season: form.value.season
-	});
+	};
+	
+	if (props.editId) {
+		actions.updateOutfit(props.editId, payload);
+	} else {
+		actions.addOutfit(payload);
+	}
 	
 	emit('success');
 	close();

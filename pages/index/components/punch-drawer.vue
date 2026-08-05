@@ -13,6 +13,22 @@
 					<input class="drawer-input" type="text" v-model="form.weather" placeholder="如：晴天 23℃ 晴朗" />
 				</view>
 
+				<!-- 选择穿衣时段 -->
+				<view class="drawer-section">
+					<text class="drawer-sec-title">穿搭时段</text>
+					<view class="period-selector">
+						<view 
+							v-for="p in ['全天', '上午', '下午', '晚上']" 
+							:key="p" 
+							class="period-btn" 
+							:class="{ active: form.period === p }"
+							@tap="form.period = p"
+						>
+							{{ p }}
+						</view>
+					</view>
+				</view>
+
 				<!-- 方式一：选择已有穿搭方案 -->
 				<view class="drawer-section">
 					<text class="drawer-sec-title">选择已有的穿搭方案</text>
@@ -43,13 +59,20 @@
 							:class="{ selected: form.clothingIds.includes(item.id) }"
 							@tap="toggleCloth(item.id)"
 						>
-							<image class="pick-img" :src="item.imageUrl" mode="aspectFill"></image>
-							<view class="pick-meta">
-								<text class="pick-name">{{ item.name }}</text>
-								<text class="pick-tag">{{ item.category }} · {{ item.season }}</text>
+							<view class="cloth-main-info">
+								<image class="pick-img" :src="item.imageUrl" mode="aspectFill"></image>
+								<view class="pick-meta">
+									<text class="pick-name">{{ item.name }}</text>
+									<text class="pick-tag">{{ item.category }} · {{ item.season }}</text>
+								</view>
+								<view class="pick-checkbox">
+									<text v-if="form.clothingIds.includes(item.id)">✓</text>
+								</view>
 							</view>
-							<view class="pick-checkbox">
-								<text v-if="form.clothingIds.includes(item.id)">✓</text>
+							<!-- 如果衣服被选中，展示续穿/送洗的交互条 -->
+							<view v-if="form.clothingIds.includes(item.id)" class="dirty-switch-bar" @tap.stop="toggleDirty(item.id)">
+								<text class="dirty-switch-icon">🧺</text>
+								<text class="dirty-switch-text">{{ form.dirtyIds.includes(item.id) ? '穿完送洗 (入脏衣篓)' : '继续在库 (明天可穿)' }}</text>
 							</view>
 						</view>
 					</view>
@@ -83,6 +106,10 @@ const props = defineProps({
 	show: {
 		type: Boolean,
 		default: false
+	},
+	editRecord: {
+		type: Object,
+		default: null
 	}
 });
 
@@ -90,19 +117,52 @@ const emit = defineEmits(['close', 'success']);
 
 const form = ref({
 	weather: '晴天 22℃',
+	period: '全天',
 	selectedOutfitId: null,
 	clothingIds: [],
+	dirtyIds: [], // 送洗的单品ID列表
 	note: ''
 });
 
+const getDefaultWeather = () => {
+	const suggestions = [
+		'☀️ 晴天 24℃',
+		'☁️ 多云转晴 22℃',
+		'🌧️ 小雨 18℃',
+		'🍂 微风 21℃',
+		'💨 阴天有风 19℃'
+	];
+	const d = new Date();
+	const index = (d.getFullYear() + d.getMonth() + d.getDate() + 3) % suggestions.length;
+	return suggestions[index];
+};
+
 watch(() => props.show, (newVal) => {
 	if (newVal) {
-		form.value = {
-			weather: '晴天 22℃',
-			selectedOutfitId: null,
-			clothingIds: [],
-			note: ''
-		};
+		if (props.editRecord) {
+			const rec = props.editRecord;
+			const recordDirtyIds = rec.clothingIds.filter(id => {
+				const c = state.clothings.find(item => item.id === id);
+				return c && c.status === '脏衣篓';
+			});
+			form.value = {
+				weather: rec.weather,
+				period: rec.period || '全天',
+				selectedOutfitId: rec.outfitId,
+				clothingIds: [...rec.clothingIds],
+				dirtyIds: recordDirtyIds,
+				note: rec.note || ''
+			};
+		} else {
+			form.value = {
+				weather: getDefaultWeather(),
+				period: '全天',
+				selectedOutfitId: null,
+				clothingIds: [],
+				dirtyIds: [],
+				note: ''
+			};
+		}
 	}
 });
 
@@ -114,6 +174,7 @@ const selectOutfit = (outfit) => {
 	if (form.value.selectedOutfitId === outfit.id) {
 		form.value.selectedOutfitId = null;
 		form.value.clothingIds = [];
+		form.value.dirtyIds = [];
 	} else {
 		form.value.selectedOutfitId = outfit.id;
 		// 复制穿搭里的单品，但只加入“在库”状态的衣服，排除在脏衣篓的
@@ -121,6 +182,7 @@ const selectOutfit = (outfit) => {
 			const c = state.clothings.find(item => item.id === id);
 			return c && c.status === '在库';
 		});
+		form.value.dirtyIds = []; // 默认在库
 		if (form.value.clothingIds.length < outfit.clothingIds.length) {
 			uni.showToast({
 				title: '已自动过滤脏衣篓单品',
@@ -135,9 +197,26 @@ const toggleCloth = (id) => {
 	const idx = form.value.clothingIds.indexOf(id);
 	if (idx > -1) {
 		form.value.clothingIds.splice(idx, 1);
+		// 取消勾选时，自动从送洗列表中移除
+		const dIdx = form.value.dirtyIds.indexOf(id);
+		if (dIdx > -1) {
+			form.value.dirtyIds.splice(dIdx, 1);
+		}
 	} else {
 		form.value.clothingIds.push(id);
 	}
+};
+
+const toggleDirty = (id) => {
+	const idx = form.value.dirtyIds.indexOf(id);
+	if (idx > -1) {
+		form.value.dirtyIds.splice(idx, 1);
+	} else {
+		form.value.dirtyIds.push(id);
+	}
+	// #ifdef MP-WEIXIN
+	uni.vibrateShort({ type: 'light' });
+	// #endif
 };
 
 const getTodayString = () => {
@@ -152,13 +231,41 @@ const submit = () => {
 		uni.showToast({ title: '至少选择一件衣服或写点日记吧', icon: 'none' });
 		return;
 	}
+	
+	// 如果是编辑已有的打卡记录，且修改了“时段”字段，应当先删除原本旧时段的那条记录防止重复
+	if (props.editRecord && props.editRecord.period !== form.value.period) {
+		actions.deleteRecord(props.editRecord.id);
+	}
+	
 	actions.addRecord({
 		date: getTodayString(),
+		period: form.value.period,
 		outfitId: form.value.selectedOutfitId,
 		clothingIds: form.value.clothingIds,
 		weather: form.value.weather,
 		note: form.value.note
 	});
+	
+	// 更新送洗的衣服状态
+	if (form.value.dirtyIds.length > 0) {
+		form.value.dirtyIds.forEach(id => {
+			actions.updateClothingStatus(id, '脏衣篓');
+		});
+	}
+	
+	// 处理在编辑过程中被“取消送洗”的衣服（从脏衣篓变回在库干净）
+	if (props.editRecord) {
+		const originalDirtyIds = props.editRecord.clothingIds.filter(id => {
+			const c = state.clothings.find(item => item.id === id);
+			return c && c.status === '脏衣篓';
+		});
+		originalDirtyIds.forEach(id => {
+			if (!form.value.dirtyIds.includes(id)) {
+				actions.updateClothingStatus(id, '在库');
+			}
+		});
+	}
+	
 	emit('success');
 	close();
 };
@@ -297,20 +404,58 @@ const submit = () => {
 	gap: 16rpx;
 }
 
+/* 时段选择器 */
+.period-selector {
+	display: flex;
+	gap: 16rpx;
+}
+
+.period-btn {
+	flex: 1;
+	height: 72rpx;
+	background-color: var(--card-bg);
+	border: 1px solid rgba(139, 126, 116, 0.08);
+	border-radius: 16rpx;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	font-size: 24rpx;
+	color: var(--text-muted);
+	transition: all 0.2s;
+}
+
+.period-btn.active {
+	background-color: var(--primary-color);
+	color: #FFFFFF;
+	border-color: var(--primary-color);
+}
+
+.cloth-pick-grid {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 16rpx;
+}
+
 .cloth-pick-card {
 	width: calc(50% - 8rpx);
 	background-color: var(--card-bg);
 	border-radius: 20rpx;
-	padding: 12rpx;
+	padding: 16rpx 12rpx;
 	display: flex;
-	align-items: center;
+	flex-direction: column;
 	border: 1px solid rgba(139, 126, 116, 0.08);
 	position: relative;
 	transition: all 0.2s;
 }
 
+.cloth-main-info {
+	display: flex;
+	align-items: center;
+	width: 100%;
+}
+
 .cloth-pick-card.selected {
-	background-color: rgba(139, 126, 116, 0.05);
+	background-color: rgba(139, 126, 116, 0.03);
 	border-color: var(--primary-color);
 }
 
@@ -359,6 +504,35 @@ const submit = () => {
 	background-color: var(--primary-color);
 	border-color: var(--primary-color);
 	color: #FFFFFF;
+}
+
+.dirty-switch-bar {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	background-color: var(--bg-color);
+	border-radius: 12rpx;
+	margin-top: 14rpx;
+	padding: 8rpx 0;
+	width: 100%;
+	border: 1px dashed rgba(139, 126, 116, 0.15);
+	transition: all 0.2s;
+}
+
+.dirty-switch-bar:active {
+	transform: scale(0.97);
+	background-color: rgba(139, 126, 116, 0.05);
+}
+
+.dirty-switch-icon {
+	font-size: 22rpx;
+	margin-right: 6rpx;
+}
+
+.dirty-switch-text {
+	font-size: 18rpx;
+	color: var(--text-dark);
+	font-weight: bold;
 }
 
 .no-available-tip {

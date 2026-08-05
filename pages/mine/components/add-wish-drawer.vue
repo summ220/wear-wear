@@ -24,7 +24,7 @@
 					<text class="drawer-sec-title">选择品类</text>
 					<view class="grid-selector">
 						<view 
-							v-for="cat in ['外套', '上装', '下装', '鞋履', '配饰']" 
+							v-for="cat in ['外套', '上装', '下装', '裙装', '鞋履', '包袋', '配饰', '帽子', '内衣/家居']" 
 							:key="cat"
 							class="grid-selector-item"
 							:class="{ active: form.category === cat }"
